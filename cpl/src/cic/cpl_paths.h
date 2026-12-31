@@ -387,6 +387,7 @@
 #define CPL_RECALL_HOLD 0  /* the car is being switched off (Clamp R): no call until CPL_RECALL_ALLOW */
 #define CPL_RECALL_ALLOW 1 /* calls allowed again (the state each session starts in) */
 #define CPL_RECALL_NOW 2   /* Connect pressed while waiting: call now, also a phone disconnected by hand */
+#define CICPLAY_IN_SWIPE 13
 
 /* cicplay_last_end(): how the last session ended. Bit CICPLAY_END_WIRELESS: it was a wireless session; the low byte
  * one of CICPLAY_END_*. Set as the session ends, back to CICPLAY_END_NONE when the next one starts. */

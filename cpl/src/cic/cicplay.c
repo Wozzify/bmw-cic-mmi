@@ -130,6 +130,7 @@ static long long mono_ms(void)
 /* Set while the session runs; the input thread takes g_lock so it never races
  * airplay_stop / iap2_client_stop. */
 static struct airplay_server *g_airplay = NULL;
+static int g_disp_w = 800, g_disp_h = 480;
 static struct iap2_client *g_iap2 = NULL;
 static int g_wireless_mode = 0;
 static struct cp_wireless *g_wireless = NULL;
@@ -1828,7 +1829,25 @@ static void *input_thread(void *arg)
         pthread_mutex_unlock(&g_inq_lock);
         if (late)
             LOGW(TAG, "tilt release found the queue full: sent after it");
-        input_send(&e);
+        if (e.kind == CICPLAY_IN_SWIPE) {
+            int w = g_disp_w, h = g_disp_h;
+            int y = h / 2;
+            int x0 = e.a < 0 ? w * 28 / 100 : w * 72 / 100;
+            int x1 = e.a < 0 ? w * 72 / 100 : w * 28 / 100;
+            int frames = 10, sent = 0;
+            for (int i = 0; g_airplay && i <= frames + 2 && g_inq_run; ++i) {
+                int x = i <= frames ? x0 + (x1 - x0) * i / frames : x1;
+                int rc = airplay_touch(g_airplay, 0, x, y, true);
+                if (rc != 0) break;
+                ++sent;
+                struct timespec ts = {0, 16 * 1000 * 1000L};
+                nanosleep(&ts, NULL);
+            }
+            if (sent && g_airplay) airplay_touch(g_airplay, 0, x1, y, false);
+            LOGI(TAG, "swipe dir %d: %d touch reports, x %d..%d, y %d", e.a, sent, x0, x1, y);
+        } else {
+            input_send(&e);
+        }
         pthread_mutex_lock(&g_inq_lock);
     }
     pthread_mutex_unlock(&g_inq_lock);
@@ -2184,6 +2203,8 @@ static void *worker(void *arg)
     ac.storage_dir = CPL_STATE_DIR;
     ac.width_px = CPL_WIDTH;
     ac.height_px = CPL_HEIGHT;
+    g_disp_w = CPL_WIDTH;
+    g_disp_h = CPL_HEIGHT;
     ac.max_fps = CPL_FPS;
     {
         char word[16];
@@ -2228,6 +2249,7 @@ static void *worker(void *arg)
     cpr_set_stream_on(g_rgb_offered);
     /* The phone lays out for the 1280x480 panel. */
     ac.width_px = CPL_WIDE_WIDTH;
+    g_disp_w = CPL_WIDE_WIDTH;
     ac.view_areas[0].width = CPL_WIDE_WIDTH;
     ac.width_mm = CPL_WIDE_MM_W;
     ac.height_mm = CPL_WIDE_MM_H;
@@ -2888,7 +2910,7 @@ int cicplay_input(int kind, int a, int b)
         return location_queue(&loc, 1);
     }
     if (kind != CICPLAY_IN_KNOB && kind != CICPLAY_IN_TILT && kind != CICPLAY_IN_BUTTON &&
-        kind != CICPLAY_IN_REQUEST_UI)
+        kind != CICPLAY_IN_REQUEST_UI && kind != CICPLAY_IN_SWIPE)
         return -1;
     if (kind == CICPLAY_IN_REQUEST_UI && !request_ui_url(a))
         return -1;

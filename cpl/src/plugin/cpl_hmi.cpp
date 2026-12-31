@@ -673,7 +673,9 @@ static void cp_forward_key(const unsigned* v, unsigned valid) {
     else if (key == 14) g_cp_input(CICPLAY_IN_KNOB, -(int)steps, 0);
     else if (key == 8) g_cp_input(CICPLAY_IN_BUTTON, AP_BUTTON_SELECT, down);
     else if (key == 2) g_cp_input(CICPLAY_IN_BUTTON, AP_BUTTON_BACK, down);
-    else if (dir) tilt_key((int)key, down);
+    else if (dir && (key == 11 || key == 12)) {
+        if (down) g_cp_input(CICPLAY_IN_SWIPE, key == 12 ? 1 : -1, 0);
+    } else if (dir) tilt_key((int)key, down);
 }
 
 static int cam_page_event(int shown, int is_vis);
