@@ -103,6 +103,7 @@ typedef char hmi_pointer_must_be_32_bits[sizeof(void*) == 4 ? 1 : -1];
 
 extern "C" {
 int cicplay_start(void);
+void cicplay_offer_touch(int on);
 int cicplay_busy(void);
 int cicplay_video_ready(void);
 const char* cicplay_status(void);
@@ -404,6 +405,7 @@ static fn_void g_cp_watch_stop = 0;
 typedef void (*fn_void1)(int);
 static fn_int g_cp_voice_wanted = 0;
 static fn_void1 g_cp_voice_conn = 0;
+static fn_void1 g_cp_offer_touch = 0;
 typedef void (*fn_void3)(int, int, int);
 static fn_void3 g_cp_voice_hsct = 0;
 /* Prompts (stream 101 on FABNavi); optional: without both, no audio connection 0x58 and the prompts are not heard. */
@@ -507,6 +509,7 @@ static int load_lib(void* app) {
                 g_cp_status = (fn_str)dlsym(h, "cicplay_status");
                 g_cp_result = (fn_str)dlsym(h, "cicplay_result");
                 g_cp_input = (fn_input)dlsym(h, "cicplay_input");
+                g_cp_offer_touch = (fn_void1)dlsym(h, "cicplay_offer_touch");
                 g_cp_location = (fn_location)dlsym(h, "cicplay_location");
                 g_cp_route = (fn_int1)dlsym(h, "cicplay_video_route");
                 g_cp_watch_start = (fn_int)dlsym(h, "cicplay_watch_start");
@@ -585,6 +588,7 @@ static void hmi_bind_cicplay() {
     g_cp_status = &cicplay_status;
     g_cp_result = &cicplay_result;
     g_cp_input = &cicplay_input;
+    g_cp_offer_touch = &cicplay_offer_touch;
     g_cp_location = &cicplay_location;
     g_cp_route = &cicplay_video_route;
     g_cp_watch_start = &cicplay_watch_start;
@@ -673,9 +677,7 @@ static void cp_forward_key(const unsigned* v, unsigned valid) {
     else if (key == 14) g_cp_input(CICPLAY_IN_KNOB, -(int)steps, 0);
     else if (key == 8) g_cp_input(CICPLAY_IN_BUTTON, AP_BUTTON_SELECT, down);
     else if (key == 2) g_cp_input(CICPLAY_IN_BUTTON, AP_BUTTON_BACK, down);
-    else if (dir && (key == 11 || key == 12)) {
-        if (down) g_cp_input(CICPLAY_IN_SWIPE, key == 12 ? 1 : -1, 0);
-    } else if (dir) tilt_key((int)key, down);
+    else if (dir) tilt_key((int)key, down);
 }
 
 static int cam_page_event(int shown, int is_vis);
@@ -3657,6 +3659,7 @@ static void status_show(void* app, const char* cp) {
 static void close_shown(void* app) {
     char cp[160]; if (app && g_cp_result) status_show(app, snap(g_cp_result(), cp, sizeof cp));
 }
+static void buttons_load();
 static void keys_install();
 static void keys_restore();
 /* The poll thread's second. While the display start waits only for the phone's video or for auxsrc, it ends as soon as both
@@ -3881,6 +3884,7 @@ static int do_connect(void* app, int automatic) {
     if (!load_lib(app)) { if (automatic) ao_cancel("auto-open: libcicplay not loaded"); return 0; }
     if (g_logs) mkdir(CPL_LOGDIR, 0755);
     clog_val("connect: native route exports found", rgb_lib());
+    buttons_load();
     int rc = ahead ? 0 : g_cp_start();
     if (ahead) clog("connect: takes over the session started ahead of Connect");
     if (rc != 0) {
@@ -4251,12 +4255,18 @@ static void btn_cfg_on_err(void*, unsigned line_no, int err, const char* key, co
     if (val && val[0]) { n = put_str(b, n, "="); n = put_str(b, n, val); }
     b[n] = 0; clog(b);
 }
+static void buttons_offer_touch() {
+    int want = cpl_button_flips_page(&g_btn_cfg);
+    if (g_logs) clog_val("buttons: a button flips pages (the touchscreen is offered)", want);
+    if (g_cp_offer_touch) g_cp_offer_touch(want);
+}
 static void buttons_load() {
     cpl_buttons_defaults(&g_btn_cfg);
     g_btn_cfg_init = 1;
     int fd = open(CPL_BUTTONS_TXT, 0 /* O_RDONLY */, 0);
     if (fd < 0) {
         if (g_logs) clog("buttons: defaults (no " CPL_BUTTONS_TXT ")");
+        buttons_offer_touch();
         return;
     }
     static char buf[8192];
@@ -4285,6 +4295,7 @@ static void buttons_load() {
     if (g_btn_cfg.action[CPL_BTN_MENU] != CPL_ACT_STOCK && !cpl_button_has_cic_home(&g_btn_cfg)) {
         clog("[cpl.buttons.no_cic_home] menu remapped with no button set to cic_home (use OEM exit icon or BACK to leave)");
     }
+    buttons_offer_touch();
 }
 static int btn_action_hid(int act) {
     switch (act) {
@@ -4812,6 +4823,11 @@ static void btn_press_act(MflBtnState* st, int act, const char* tag) {
     st->swallowed = 1;
     if (act == CPL_ACT_KNOB_RIGHT || act == CPL_ACT_KNOB_LEFT) {          /* one step a press */
         int rc = g_cp_input(CICPLAY_IN_KNOB, act == CPL_ACT_KNOB_RIGHT ? 1 : -1, 0);
+        clog_btn_action(tag, cpl_action_name(act), "", rc);
+        return;
+    }
+    if (act == CPL_ACT_PAGE_RIGHT || act == CPL_ACT_PAGE_LEFT) {
+        int rc = g_cp_input(CICPLAY_IN_SWIPE, act == CPL_ACT_PAGE_RIGHT ? 1 : -1, 0);
         clog_btn_action(tag, cpl_action_name(act), "", rc);
         return;
     }
@@ -6400,7 +6416,6 @@ static void clamp_restore() {
     g_clamp_slot = 0;
 }
 static void keys_install() {
-    buttons_load();
     void* self = dlopen(0, 2);
     tui_key_install(self);                                 /* needs no HmiMain profile; resolves appmgr first */
     ptt_install(self);                                     /* needs no HmiMain profile */
@@ -6502,6 +6517,7 @@ static void ao_ahead() {
     aux_start();
     dsp_lock(); g_aux_ahead = g_aux_pid != 0; dsp_unlock();
     if (g_logs) mkdir(CPL_LOGDIR, 0755);
+    buttons_load();
     int rc = g_cp_start();
     if (rc != 0) { clog_val("auto-open: session not started ahead of Connect, rc", rc); return; }
     /* The DSP link and the probe first (PREP_RUN), then the session is handed on: a Connect that takes it finds the run

@@ -7,7 +7,7 @@
 #   back            iDrive BACK (while CarPlay is shown)
 #   knob_press      iDrive knob, pushed (while CarPlay is shown)
 #   tilt_up tilt_down tilt_left tilt_right
-#                   iDrive knob, pushed sideways (while CarPlay is shown; also: pan)
+#                   iDrive knob, pushed sideways (while CarPlay is shown; also: pan, page_left / page_right)
 #   mfl_voice       Steering-wheel voice / PTT button
 #   mfl_tel         Steering-wheel telephone button
 #   mfl_wheel_press Steering-wheel scroll wheel, short push (F-series)
@@ -40,6 +40,8 @@
 #   knob_left    One step of CarPlay's knob to the left
 #   knob_right   One step of CarPlay's knob to the right
 #   pan          Pan the map while held (tilt_* only)
+#   page_right   Flip one CarPlay page to the right (tilt_* only; see below)
+#   page_left    Flip one CarPlay page to the left (tilt_* only; see below)
 #   cic_home     Leave CarPlay display to CIC Main Menu (keeps background audio)
 #   maps         Open CarPlay Maps
 #   now_playing  Open CarPlay Now Playing
@@ -57,10 +59,18 @@
 #   call_end     End call (Telephony Drop)
 #   mute         Mute call microphone
 #
+# page_left / page_right: CarPlay flips a page only for a touch swipe, so the tilt sends one. With a
+#                button set to either, the phone is told of a touchscreen beside the knob (the knob stays
+#                the main input), and a pushed tilt that pans the map moves no focus. Without such a
+#                button the display is knob-only, as before.
+#
 # Example: the scroll wheel as the iDrive knob
 #   mfl_wheel=knob
 #   mfl_wheel_press=select
 #   mfl_wheel_hold=back
+# Example: the page flip of newer BMWs on the iDrive tilts
+#   tilt_left=page_left
+#   tilt_right=page_right
 
 menu=home
 option=cic_home

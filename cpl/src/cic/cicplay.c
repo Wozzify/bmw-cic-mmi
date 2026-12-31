@@ -131,6 +131,7 @@ static long long mono_ms(void)
  * airplay_stop / iap2_client_stop. */
 static struct airplay_server *g_airplay = NULL;
 static int g_disp_w = 800, g_disp_h = 480;
+static volatile int g_offer_touch = 0;
 static struct iap2_client *g_iap2 = NULL;
 static int g_wireless_mode = 0;
 static struct cp_wireless *g_wireless = NULL;
@@ -2255,10 +2256,12 @@ static void *worker(void *arg)
     ac.height_mm = CPL_WIDE_MM_H;
     LOGI(TAG, "display offered %dx%d (native, L1), view area %dx%d, %dx%d mm", ac.width_px, ac.height_px,
          ac.view_areas[0].width, ac.view_areas[0].height, ac.width_mm, ac.height_mm);
-    /* iDrive, no touchscreen: declare the display knob-only (no touch) so iOS uses knob-navigation UI
-     * (declaring touch alongside knob causes directional pushes to pan maps instead of moving focus). */
     ac.knob_primary = true;
-    LOGI(TAG, "display offered knob-only (features knobs, no touchscreen)");
+    ac.touch_beside_knob = g_offer_touch != 0;
+    if (ac.touch_beside_knob)
+        LOGI(TAG, "display offered with the touchscreen beside the knob (a button flips pages)");
+    else
+        LOGI(TAG, "display offered knob-only (features knobs, no touchscreen)");
     {
         FILE *f = fopen(CPL_DRIVE_TXT, "r");
         int v = 0;
@@ -2716,6 +2719,11 @@ out:
 }
 
 /* ---------------- exported API (CPPlugin, dlsym) ---------------- */
+void cicplay_offer_touch(int on)
+{
+    g_offer_touch = on;
+}
+
 int cicplay_start(void)
 {
     pthread_attr_t a;
@@ -2913,6 +2921,8 @@ int cicplay_input(int kind, int a, int b)
         kind != CICPLAY_IN_REQUEST_UI && kind != CICPLAY_IN_SWIPE)
         return -1;
     if (kind == CICPLAY_IN_REQUEST_UI && !request_ui_url(a))
+        return -1;
+    if (kind == CICPLAY_IN_SWIPE && (!g_offer_touch || !a))
         return -1;
     pthread_mutex_lock(&g_inq_lock);
     if (g_inq_run && g_inq_head - g_inq_tail < INPUT_QUEUE) {

@@ -398,7 +398,8 @@ static struct ap_pl *main_display(const struct airplay_config *cfg)
         .width_mm = cfg->width_mm > 0 ? cfg->width_mm : 300,
         .height_mm = cfg->height_mm,
         .fps = cfg->max_fps > 0 ? cfg->max_fps : 30,
-        .features = DISPLAY_FEATURE_KNOBS | DISPLAY_FEATURE_HIGH_FIDELITY_TOUCH,
+        .features = DISPLAY_FEATURE_KNOBS |
+                    ((cfg->touch_beside_knob || !cfg->knob_primary) ? DISPLAY_FEATURE_HIGH_FIDELITY_TOUCH : 0),
         .primary_input = cfg->knob_primary ? PRIMARY_INPUT_KNOB : PRIMARY_INPUT_TOUCH,
         .areas = cfg->view_areas,
         .area_count = cfg->view_area_count,
@@ -460,7 +461,8 @@ struct ap_pl *ap_info_build(const struct airplay_server *server)
         ap_pl_append(displays, cluster_display(cfg));
     ap_pl_set(info, "displays", displays);
     struct ap_pl *hid = ap_pl_array();
-    ap_pl_append(hid, hid_device(AP_HID_TOUCH, "xcertplay Touchscreen", touch, touch_len));
+    if (cfg->touch_beside_knob || !cfg->knob_primary)
+        ap_pl_append(hid, hid_device(AP_HID_TOUCH, "xcertplay Touchscreen", touch, touch_len));
     size_t knob_len;
     const uint8_t *knob = ap_knob_descriptor(&knob_len);
     ap_pl_append(hid, hid_device(AP_HID_KNOB, "xcertplay Knob", knob, knob_len));
